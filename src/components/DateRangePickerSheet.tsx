@@ -114,10 +114,10 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
   const now = new Date();
   const [viewMonth, setViewMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const [selStart, setSelStart] = useState<string | null>(null);
-  // 日历内容区实测宽度：星期与日期共用同一列宽（不各自算）
-  const [calW, setCalW] = useState(0);
   // 真机上百分比/测量宽会被字号放大撑破 → 直接按窗口宽度算死：左右各 12 边距 + 卡片内 8×2 + 导轨 52 + 分隔线 1 + 日历内 2×2
   const CAL_CELL_W = Math.max(28, Math.floor((windowWidth - 12 * 2 - 8 * 2 - 56 - 1 - 4) / 7));
+  // 单日模式整行都是月历：窗口宽 − 面板左右 12×2 − 卡片边框 1×2 − 日历内边距 2×2
+  const CAL_CELL_W_SINGLE = Math.max(28, Math.floor((windowWidth - 12 * 2 - 2 - 4) / 7));
   const [selEnd, setSelEnd] = useState<string | null>(null);
 
   // 打开时以当前范围初始化选择和视图月份
@@ -326,6 +326,68 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
 
   if (!visible) return null;
 
+  // 月历本体（翻月按钮 + 星期行 + 日期格）：日期范围与单日两种模式共用同一套，保证全 App 日期选择长得一样。
+  // cellW 必须是数字：真机上百分比宽度加在 PressableScale 上只作用于它内部，外层仍按内容宽度排（一行会挤进 14 天）。
+  const renderCalendar = (cellW: number) => (
+    <Animated.View
+      style={{ transform: [{ translateX: swipeTranslate }] }}
+      {...swipeResponder.panHandlers}
+    >
+      <View style={s.calHeader}>
+        <PressableScale style={[s.calNavBtn, hitDbg]} onPress={() => flipMonth(-1)} hitSlop={14} activeScale={1} pressedOverlayColor={colors.link + '14'}>
+          <Ionicons name="chevron-back" size={18} color={colors.textSecondary} />
+        </PressableScale>
+        <Text style={s.calTitle}>{t('addTx.calTitle', { y: viewMonth.getFullYear(), m: viewMonth.getMonth() + 1 })}</Text>
+        <PressableScale style={[s.calNavBtn, hitDbg]} onPress={() => flipMonth(1)} hitSlop={14} activeScale={1} pressedOverlayColor={colors.link + '14'}>
+          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+        </PressableScale>
+      </View>
+      <View style={s.calWeekRow}>
+        {t('home.weekdays').split(',').map((w, i) => (
+          <Text key={w + i} style={[s.calWeekCell, { width: cellW }]}>{w}</Text>
+        ))}
+      </View>
+      <View style={s.calGrid}>
+        {calCells.map((cell) => {
+          const isStart = selStart === cell.key;
+          const isEnd = selEnd === cell.key;
+          const inRange = !!selStart && !!selEnd && cell.key > selStart && cell.key < selEnd;
+          const isToday = cell.key === fmt(now);
+          const afterStart = !!selStart && cell.key > selStart;
+          const beforeEnd = !!selEnd && cell.key < selEnd;
+          return (
+            <PressableScale key={cell.key} style={[s.calCell, { width: cellW }, hitDbg]} activeScale={1} pressedOverlayColor={colors.link + '14'} onPress={() => onCalTap(cell.key)}>
+              <View
+                style={[
+                  s.calBand,
+                  !cell.muted &&
+                    (inRange || (isStart && !!selEnd) || (isEnd && !!selStart)) &&
+                    s.calBandOn,
+                  // 起始格只涂右半、结束格只涂左半 → 与中间的整格带无缝衔接
+                  !cell.muted && isStart && !!selEnd && s.calBandFrom,
+                  !cell.muted && isEnd && !!selStart && s.calBandTo,
+                ]}
+              />
+              <View style={[s.calDay, (isStart || isEnd) && s.calDaySelected]}>
+                <Text
+                  style={[
+                    s.calDayText,
+                    cell.muted && s.calDayMuted,
+                    isToday && !isStart && !isEnd && s.calDayToday,
+                    (isStart || isEnd) && s.calDayTextSelected,
+                  ]}
+                >
+                  {cell.day}
+                </Text>
+              </View>
+              {isToday && !isStart && !isEnd && <View style={s.calTodayDot} />}
+            </PressableScale>
+          );
+        })}
+      </View>
+    </Animated.View>
+  );
+
   return (
     // elevation 在 Android 上同时是投影属性：全屏透明 View 会按屏幕矩形投影（真机那片厚重灰影）
     <View style={[StyleSheet.absoluteFill, { zIndex: 90 }]}>
@@ -361,52 +423,18 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
           </View>
 
           {mode === 'single' ? (
-            <>
-            {/* 单日模式：无预设列，月历通栏（排版不变） */}
-            <Animated.View
-              style={{ transform: [{ translateX: swipeTranslate }] }}
-              {...swipeResponder.panHandlers}
-            >
-          <View style={s.calHeader}>
-            <PressableScale onPress={() => flipMonth(-1)} hitSlop={8} activeScale={0.90}>
-              <Ionicons name="chevron-back" size={16} color={colors.textSecondary} />
-            </PressableScale>
-            <Text style={s.calTitle}>{t('addTx.calTitle', { y: viewMonth.getFullYear(), m: viewMonth.getMonth() + 1 })}</Text>
-            <PressableScale onPress={() => flipMonth(1)} hitSlop={8} activeScale={0.90}>
-              <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
-            </PressableScale>
-          </View>
-          <View style={s.calWeekRow}>
-            {t('home.weekdays').split(',').map((w) => (
-              <Text key={w} style={s.calWeekCell}>{w}</Text>
-            ))}
-          </View>
-          <View style={s.calGrid}>
-            {calCells.map((cell) => {
-              const isStart = selStart === cell.key;
-              const isEnd = selEnd === cell.key;
-              const inRange = !!selStart && !!selEnd && cell.key > selStart && cell.key < selEnd;
-              const isToday = cell.key === fmt(now);
-              return (
-                <PressableScale key={cell.key} style={[s.calCell, hitDbg]} activeScale={1} pressedOverlayColor={colors.link + '14'} onPress={() => onCalTap(cell.key)}>
-                  <View style={[s.calDay, inRange && s.calDayInRange, (isStart || isEnd) && s.calDaySelected]}>
-                    <Text
-                      style={[
-                        s.calDayText,
-                        cell.muted && s.calDayMuted,
-                        isToday && !isStart && !isEnd && s.calDayToday,
-                        (isStart || isEnd) && s.calDayTextSelected,
-                      ]}
-                    >
-                      {cell.day}
-                    </Text>
-                  </View>
-                </PressableScale>
-              );
-            })}
-          </View>
-          </Animated.View>
-            </>
+            /* 单日模式：与日期范围模式同一张卡片、同一套月历，只是没有左侧预设栏，点一天即选中关闭 */
+            <View style={s.mainWrap}>
+              <LinearGradient
+                colors={[colors.link + '0A', colors.card]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 0.35 }}
+                style={s.mainCard}
+              >
+                <View style={s.mainHighlight} pointerEvents="none" />
+                <View style={s.calCol}>{renderCalendar(CAL_CELL_W_SINGLE)}</View>
+              </LinearGradient>
+            </View>
           ) : (
             <>
             {/* 主卡：左栏 period + 右栏日历合成一张（共用圆角/边框/阴影，中间淡竖线） */}
@@ -452,63 +480,7 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
                   </View>
                   <View style={s.vDivider} />
                   <View style={s.calCol}>
-                    <Animated.View
-                      style={{ transform: [{ translateX: swipeTranslate }] }}
-                      {...swipeResponder.panHandlers}
-                    >
-                      <View style={s.calHeader}>
-                        <PressableScale style={[s.calNavBtn, hitDbg]} onPress={() => flipMonth(-1)} hitSlop={14} activeScale={1} pressedOverlayColor={colors.link + '14'}>
-                          <Ionicons name="chevron-back" size={18} color={colors.textSecondary} />
-                        </PressableScale>
-                        <Text style={s.calTitle}>{t('addTx.calTitle', { y: viewMonth.getFullYear(), m: viewMonth.getMonth() + 1 })}</Text>
-                        <PressableScale style={[s.calNavBtn, hitDbg]} onPress={() => flipMonth(1)} hitSlop={14} activeScale={1} pressedOverlayColor={colors.link + '14'}>
-                          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-                        </PressableScale>
-                      </View>
-                      <View style={s.calWeekRow}>
-                        {t('home.weekdays').split(',').map((w, i) => (
-                          <Text key={w + i} style={[s.calWeekCell, { width: CAL_CELL_W }]}>{w}</Text>
-                        ))}
-                      </View>
-                      <View style={s.calGrid} onLayout={(e) => setCalW(Math.round(e.nativeEvent.layout.width))}>
-                        {calCells.map((cell) => {
-                          const isStart = selStart === cell.key;
-                          const isEnd = selEnd === cell.key;
-                          const inRange = !!selStart && !!selEnd && cell.key > selStart && cell.key < selEnd;
-                          const isToday = cell.key === fmt(now);
-                          const afterStart = !!selStart && cell.key > selStart;
-                          const beforeEnd = !!selEnd && cell.key < selEnd;
-                          return (
-                            <PressableScale key={cell.key} style={[s.calCell, { width: CAL_CELL_W }, hitDbg]} activeScale={1} pressedOverlayColor={colors.link + '14'} onPress={() => onCalTap(cell.key)}>
-                              <View
-                                style={[
-                                  s.calBand,
-                                  !cell.muted &&
-                                    (inRange || (isStart && !!selEnd) || (isEnd && !!selStart)) &&
-                                    s.calBandOn,
-                                  // 起始格只涂右半、结束格只涂左半 → 与中间的整格带无缝衔接
-                                  !cell.muted && isStart && !!selEnd && s.calBandFrom,
-                                  !cell.muted && isEnd && !!selStart && s.calBandTo,
-                                ]}
-                              />
-                              <View style={[s.calDay, (isStart || isEnd) && s.calDaySelected]}>
-                                <Text
-                                  style={[
-                                    s.calDayText,
-                                    cell.muted && s.calDayMuted,
-                                    isToday && !isStart && !isEnd && s.calDayToday,
-                                    (isStart || isEnd) && s.calDayTextSelected,
-                                  ]}
-                                >
-                                  {cell.day}
-                                </Text>
-                              </View>
-                              {isToday && !isStart && !isEnd && <View style={s.calTodayDot} />}
-                            </PressableScale>
-                          );
-                        })}
-                      </View>
-                    </Animated.View>
+                    {renderCalendar(CAL_CELL_W)}
                   </View>
                 </View>
               </LinearGradient>
@@ -653,7 +625,9 @@ const makeStyles = (colors: ThemeColors) =>
       justifyContent: 'center',
     },
     chipText: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', textAlignVertical: 'center', includeFontPadding: false },
-    chipTextActive: { color: colors.fabIcon, fontWeight: '700' },
+    chipTextActive: { color: colors.fabIcon, fontWeight: '700' },
+
+
     calCard: {
       borderRadius: radius.lg,
       borderWidth: 1,

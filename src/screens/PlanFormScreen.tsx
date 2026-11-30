@@ -503,7 +503,9 @@ const [type, setType] = useState<'expense' | 'income'>(editPlan?.type ?? 'expens
         >
           <AmountCalculatorKeypad
             onPressKey={(key) => setAmountCursor(amountExpr.pressKeyAt(key, amountCursor))}
-            onPressToday={() => {}}
+            // 日期键 = 规划的开始日期（与记一笔同款）：显示当前所选，点开同一个日期选择
+            onPressToday={() => setDatePickerOpen(true)}
+            selectedDate={rangeStart}
             onClear={() => { amountExpr.reset(); setAmountCursor(0); }}
             onConfirm={handleKeypadConfirm}
           />
