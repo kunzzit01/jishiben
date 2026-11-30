@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "jizhang-app",
+    "name": "Moni",
     "slug": "jizhang-app",
     "version": "1.1.4",
     "runtimeVersion": {
@@ -35,7 +35,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#1A5BE8",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -54,7 +54,7 @@
         "android.permission.ACTIVITY_RECOGNITION"
       ],
       "package": "kunova.moni",
-      "versionCode": 6,
+      "versionCode": 7,
       "usesCleartextTraffic": true,
       "googleServicesFile": "./google-services.json"
     },
