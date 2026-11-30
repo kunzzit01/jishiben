@@ -54,7 +54,7 @@
         "android.permission.ACTIVITY_RECOGNITION"
       ],
       "package": "kunova.moni",
-      "versionCode": 5,
+      "versionCode": 6,
       "usesCleartextTraffic": true,
       "googleServicesFile": "./google-services.json"
     },
@@ -87,7 +87,19 @@
           "style": "dark"
         }
       ],
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F5F2FB",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#06050C"
+          }
+        }
+      ],
       [
         "expo-iap",
         {
