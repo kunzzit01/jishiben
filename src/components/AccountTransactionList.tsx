@@ -17,6 +17,7 @@ import type { Category, Transaction } from '../types';
 import type { MoneyKind } from '../utils/formatMoney';
 import { useTheme } from '../theme/useTheme';
 import { useT } from '../i18n/LanguageContext';
+import { getCategoryLabel } from '../i18n/categories';
 import AppText from './ui/AppText';
 import EmptyState from './ui/EmptyState';
 import TransactionRow from './ui/TransactionRow';
@@ -157,7 +158,7 @@ export function AccountTransactionList({
             <TransactionRow
               key={tx.id}
               note={tx.note || tx.displayName}
-              categoryName={cat?.name ?? typeName}
+              categoryName={cat ? getCategoryLabel(cat, t) : typeName}
               accountName={counterpartLabel}
               categoryIcon={cat?.icon as React.ComponentProps<typeof TransactionRow>['categoryIcon']}
               categoryColor={cat?.color}
