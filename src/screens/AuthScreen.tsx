@@ -124,9 +124,8 @@ export default function AuthScreen({ navigation }: any) {
   const heroHeight = isShort
     ? Math.round(Math.min(110, Math.max(90, windowHeight * 0.14)))
     : Math.round(Math.min(132, Math.max(104, windowHeight * 0.085)));
-  // 图片原始 720×360（2:1），左侧约 17% 是透明留白 → 按主体对齐时只取 0.83 宽，
-  // 这样钱包/记账本的右边缘正好贴住内容右边缘，不会被留白顶偏。
-  const heroArtWidth = Math.round(heroHeight * 2 * 0.83);
+  // 右侧放 Moni 品牌 logo（方形圆角 app 图标），边长随头部高度：约 75–95
+  const heroLogoSize = Math.round(heroHeight * 0.72);
   const tr = useT();
   const dialog = useDialog(); // 主题化弹窗（替代系统 Alert）
   const { signIn, signUp, signInWithGoogle, updateDisplayName, signOut, sessionExpired, user, syncStatus, lastSyncAt, syncNow } = useAuth();
@@ -526,15 +525,21 @@ export default function AuthScreen({ navigation }: any) {
 
             {/* 头部区域：左侧标题/副标题，右侧插画（同一行，表单因此上移） */}
             <View style={[styles.heroRow, { minHeight: heroHeight }]}>
-              {/* 插画绝对定位贴右：图片左半是透明留白，主体（钱包/记账本）落在这半边，
-                  所以按主体对齐 = 让图片右边缘贴住内容右边缘 */}
-              <Image
-                source={require('../../assets/auth_header.webp')}
-                style={[styles.heroArt, { width: heroArtWidth, height: heroHeight }]}
-                resizeMode="contain"
-                accessibilityIgnoresInvertColors
-              />
-              <View style={[styles.heroText, { paddingRight: heroArtWidth * 0.42 }]}>
+              {/* Moni 品牌 logo 贴右（与桌面图标、关于页同一张），圆角 ≈ 22% 同 app 图标 */}
+              <View
+                style={[
+                  styles.heroLogoWrap,
+                  { width: heroLogoSize, height: heroLogoSize, borderRadius: Math.round(heroLogoSize * 0.22) },
+                ]}
+              >
+                <Image
+                  source={require('../../assets/app-logo.png')}
+                  style={{ width: heroLogoSize, height: heroLogoSize, borderRadius: Math.round(heroLogoSize * 0.22) }}
+                  accessibilityIgnoresInvertColors
+                  accessibilityLabel="Moni"
+                />
+              </View>
+              <View style={[styles.heroText, { paddingRight: heroLogoSize + 16 }]}>
                 <AppText variant="title1" weight="600" style={styles.welcome}>
                   {mode === 'signin' ? tr('auth.welcomeBack') : tr('auth.signUpTitle')}
                 </AppText>
@@ -773,7 +778,17 @@ const styles = StyleSheet.create({
     // 顶部插画：透明 WebP，宽度撑满内容区，高度由 JSX 按矮屏分级；无背景/边框/圆角
   // 头部行：标题在左、插画在右（插画绝对贴右，文字右侧留出主体宽度避免压字）
   heroRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 10 },
-  heroArt: { position: 'absolute', right: -4, bottom: -2 },
+  heroLogoWrap: {
+    position: 'absolute',
+    right: 0,
+    bottom: 4,
+    backgroundColor: '#1E7BFF',
+    shadowColor: '#1E5BE8',
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
   heroText: { flexShrink: 1 },
   welcome: { marginTop: 0 },
   subtitle: { marginTop: 6 },
