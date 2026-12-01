@@ -78,6 +78,28 @@ const PRESETS: { label: string; range: (now: Date) => DateRange }[] = [
   { label: '今年', range: (now) => ({ start: `${now.getFullYear()}-01-01`, end: `${now.getFullYear()}-12-31` }) },
 ];
 
+// 单日模式的快捷选项：与范围模式同一条左侧导轨，选的是某一天（start = end）
+const SINGLE_PRESETS: { label: string; range: (now: Date) => DateRange }[] = [
+  { label: '今天', range: (now) => ({ start: fmt(now), end: fmt(now) }) },
+  { label: '昨天', range: (now) => ({ start: fmt(addDays(now, -1)), end: fmt(addDays(now, -1)) }) },
+  { label: '前天', range: (now) => ({ start: fmt(addDays(now, -2)), end: fmt(addDays(now, -2)) }) },
+  { label: '明天', range: (now) => ({ start: fmt(addDays(now, 1)), end: fmt(addDays(now, 1)) }) },
+  {
+    label: '本月1日',
+    range: (now) => {
+      const d = fmt(new Date(now.getFullYear(), now.getMonth(), 1));
+      return { start: d, end: d };
+    },
+  },
+  {
+    label: '下月1日',
+    range: (now) => {
+      const d = fmt(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+      return { start: d, end: d };
+    },
+  },
+];
+
 // 周表头与快捷标签在组件内用 t() 翻译（zh/en 字典 addTx.*）
 const QUICK_KEYS: Record<string, string> = {
   '今天': 'addTx.quickToday',
@@ -87,6 +109,10 @@ const QUICK_KEYS: Record<string, string> = {
   '本月': 'addTx.quickThisMonth',
   '上月': 'addTx.quickLastMonth',
   '今年': 'addTx.quickThisYear',
+  '前天': 'addTx.quickDayBefore',
+  '明天': 'addTx.quickTomorrow',
+  '本月1日': 'addTx.quickMonthStart',
+  '下月1日': 'addTx.quickNextMonthStart',
 };
 
 type Props = {
@@ -116,8 +142,6 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
   const [selStart, setSelStart] = useState<string | null>(null);
   // 真机上百分比/测量宽会被字号放大撑破 → 直接按窗口宽度算死：左右各 12 边距 + 卡片内 8×2 + 导轨 52 + 分隔线 1 + 日历内 2×2
   const CAL_CELL_W = Math.max(28, Math.floor((windowWidth - 12 * 2 - 8 * 2 - 56 - 1 - 4) / 7));
-  // 单日模式整行都是月历：窗口宽 − 面板左右 12×2 − 卡片边框 1×2 − 日历内边距 2×2
-  const CAL_CELL_W_SINGLE = Math.max(28, Math.floor((windowWidth - 12 * 2 - 2 - 4) / 7));
   const [selEnd, setSelEnd] = useState<string | null>(null);
 
   // 打开时以当前范围初始化选择和视图月份
@@ -148,9 +172,9 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
 
   const onCalTap = (key: string) => {
     if (mode === 'single') {
-      // 单日模式：点一天立即应用并关闭
-      onApply(key, key);
-      onClose();
+      // 单日模式：点一天只选中（start = end），按底部按钮确认，与范围模式同一套交互
+      setSelStart(key);
+      setSelEnd(key);
       return;
     }
     if (!selStart || (selStart && selEnd)) {
@@ -178,7 +202,7 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
   // 单日模式下只保留"今天/昨天"——本周/上周/本月/上月/今年/去年本质上都是"日期范围"，
   // 跟单日选择的场景对不上，所以一起过滤掉，不只是过滤"整月整年"这几个
   // 单日模式(图1 标准):不显示预设,直接月历点选
-  const presetsToShow = mode === 'range' ? PRESETS : [];
+  const presetsToShow = mode === 'range' ? PRESETS : SINGLE_PRESETS;
 
   // 月历左右滑动切换月份：横向拖动时月历轻微跟手（最多70px），
   // 松手超过60px且横向占主导就触发"翻页"——当前月整页滑出，新月份从另一侧滑入
@@ -186,7 +210,7 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
   const viewMonthRef = useRef(viewMonth);
   viewMonthRef.current = viewMonth;
   // 翻页距离用"面板内容宽度"（窗口宽 - sheet左右padding），旧页完全滑出画面
-  const flipDistance = windowWidth - 40 - (mode === 'range' ? 116 : 0);
+  const flipDistance = windowWidth - 40 - 116;
 
   // dir=1 翻到下个月（内容向左滑出、新月从右侧进），dir=-1 翻到上个月
   const flipMonth = (dir: 1 | -1) => {
@@ -406,11 +430,9 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
           {/* 标题栏：左 44 占位 | 中间标题 flex:1 居中 | 右 44×44 关闭（同一行，无独立偏移） */}
           <View style={[s.sheetHeader, HEADER_DEBUG && s.headerDebug]}>
             <View style={s.headerSide} />
-            {mode !== 'single' ? (
-              <Text style={s.title} numberOfLines={1}>{t('addTx.dateSheetTitle')}</Text>
-            ) : (
-              <View style={s.title} />
-            )}
+            <Text style={s.title} numberOfLines={1}>
+              {t(mode === 'single' ? 'addTx.dateSheetTitleSingle' : 'addTx.dateSheetTitle')}
+            </Text>
             <PressableScale
               style={s.closeBtn}
               onPress={onClose}
@@ -422,21 +444,7 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
             </PressableScale>
           </View>
 
-          {mode === 'single' ? (
-            /* 单日模式：与日期范围模式同一张卡片、同一套月历，只是没有左侧预设栏，点一天即选中关闭 */
-            <View style={s.mainWrap}>
-              <LinearGradient
-                colors={[colors.link + '0A', colors.card]}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 0.35 }}
-                style={s.mainCard}
-              >
-                <View style={s.mainHighlight} pointerEvents="none" />
-                <View style={s.calCol}>{renderCalendar(CAL_CELL_W_SINGLE)}</View>
-              </LinearGradient>
-            </View>
-          ) : (
-            <>
+          <>
             {/* 主卡：左栏 period + 右栏日历合成一张（共用圆角/边框/阴影，中间淡竖线） */}
             <View style={s.mainWrap}>
               <LinearGradient
@@ -498,14 +506,15 @@ export default function DateRangePickerSheet({ visible, start, end, onClose, onA
                 end={{ x: 0.9, y: 1 }}
                 style={s.confirmFill}
               >
-                <Text style={s.confirmWideText}>{t('addTx.dateRangeConfirm')}</Text>
+                <Text style={s.confirmWideText}>
+                  {t(mode === 'single' ? 'addTx.dateSingleConfirm' : 'addTx.dateRangeConfirm')}
+                </Text>
                 {selStart && selEnd ? (
-                  <Text style={s.confirmSub}>{`${selStart} — ${selEnd}`}</Text>
+                  <Text style={s.confirmSub}>{mode === 'single' ? selStart : `${selStart} — ${selEnd}`}</Text>
                 ) : null}
               </LinearGradient>
             </PressableScale>
-            </>
-          )}
+          </>
         </Reanimated.View>
       </GestureDetector>
     </View>
