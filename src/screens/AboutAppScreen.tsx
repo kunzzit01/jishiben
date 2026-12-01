@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import * as Updates from 'expo-updates';
-import { View, StyleSheet, TouchableOpacity, ScrollView, Platform } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, Platform, Image } from 'react-native';
 
 /**
  * 玻璃材质（UI V2.1 §2）在 web 上的偏差修正：expo-blur 的 web 实现用「tint 底色」模拟模糊——
@@ -19,7 +19,7 @@ import { useT } from '../i18n/LanguageContext';
 import { useTabClearance } from '../hooks/useTabClearance';
 import { useTabBarScrollHandler } from '../context/TabBarAutoHideContext';
 import PressableScale from '../components/PressableScale';
-import { AppText, GlassView, HeroGradient, IconCircle, ScreenHeader } from '../components/ui';
+import { AppText, GlassView, HeroGradient, ScreenHeader } from '../components/ui';
 
 // 版本号统一从 app.json 读取，避免页面里硬编码后跟配置脱节
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
@@ -97,10 +97,15 @@ export default function AboutAppScreen({ navigation }: any) {
         scrollEventThrottle={16}
         contentContainerStyle={[styles.content, { paddingBottom: tabClearance, paddingHorizontal: spacing.xl }]}
       >
-        {/* App 图标位：§5 立体光泽球（品牌色） */}
-        <IconCircle size={64} color={semantic.accent} icon="wallet-outline" />
+        {/* App 图标位：与桌面图标同一张 Moni 品牌 logo（金扣钱包 + 美元金币） */}
+        <Image
+          source={require('../../assets/app-logo.png')}
+          style={styles.appLogo}
+          accessibilityIgnoresInvertColors
+          accessibilityLabel="Moni"
+        />
         <AppText variant="title2" style={styles.appName}>
-          Personal Finance
+          Moni
         </AppText>
         <AppText variant="footnote" color={semantic.textSecondary} style={styles.version}>
           {t('profile.version', { version: APP_VERSION })}
@@ -196,6 +201,7 @@ const styles = StyleSheet.create({
   headerGlass: { position: 'absolute', width: 44, height: 44 },
   headerGlassInner: { width: 44, height: 44 },
   content: { alignItems: 'center', paddingTop: 16 },
+  appLogo: { width: 72, height: 72, borderRadius: 16 },
   appName: { marginTop: 12 },
   version: { marginTop: 2 },
   card: { width: '100%', marginTop: 24, paddingHorizontal: 16 },
