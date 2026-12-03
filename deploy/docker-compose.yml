@@ -101,8 +101,10 @@ services:
       context: ..
       dockerfile: Dockerfile.web
       args:
-        # 与 api 共用同一个 Web Client ID；该站点的地址需加进 Google Console 的「已获授权的 JavaScript 来源」
-        GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}
+        # Web 端 Google 登录：单独开关，默认关闭（不复用 api 的 GOOGLE_WEB_CLIENT_ID）。
+        # Google 不允许把纯 IP 登记为「已获授权的 JavaScript 来源」，IP 直连时开了只会弹 origin 错误；
+        # 绑定域名并在 Console 登记后，在 deploy/.env 设 WEB_GOOGLE_SIGNIN_CLIENT_ID=<同一个 Web Client ID> 再重建 web。
+        GOOGLE_WEB_CLIENT_ID: ${WEB_GOOGLE_SIGNIN_CLIENT_ID:-}
     image: jishiben/web:0.1.0
     container_name: jishiben-web
     restart: unless-stopped
