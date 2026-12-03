@@ -54,7 +54,7 @@
         "android.permission.ACTIVITY_RECOGNITION"
       ],
       "package": "kunova.moni",
-      "versionCode": 8,
+      "versionCode": 9,
       "usesCleartextTraffic": true,
       "googleServicesFile": "./google-services.json"
     },
