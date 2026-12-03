@@ -87,7 +87,29 @@ JSON
 else
   [ -f "$src/metadata.json" ] || { echo "$src 下没有 metadata.json，确认这是 expo export 的产物目录" >&2; exit 1; }
   cp -R "$src"/. "$dest"/
+  # Windows 上 expo export 的 metadata.json 路径是反斜杠（"assets\\abc"），Linux 上找不到文件，
+  # 服务端会对整次更新报「缺少资源」。路径字段之外 metadata.json 不含反斜杠，这里统一改成正斜杠。
+  sed -i 's#\\\\#/#g' "$dest/metadata.json"
   source_desc="$src"
+fi
+
+# 发布前自检：metadata.json 里列出的 bundle / 资源必须全部存在，缺一个就不切指针（线上保持旧版本）
+missing="$(node -e '
+const fs = require("fs"), path = require("path");
+const dir = process.argv[1];
+const meta = JSON.parse(fs.readFileSync(path.join(dir, "metadata.json"), "utf8"));
+const miss = [];
+for (const p of Object.values(meta.fileMetadata || {})) {
+  for (const f of [p.bundle, ...(p.assets || []).map((a) => a.path)]) {
+    if (f && !fs.existsSync(path.join(dir, f))) miss.push(f);
+  }
+}
+console.log(miss.slice(0, 5).join(" "));
+' "$dest" 2>/dev/null || echo "metadata.json 无法解析")"
+if [ -n "$missing" ]; then
+  echo "发布中止：metadata.json 引用的文件不存在：$missing" >&2
+  rm -rf "$dest"
+  exit 1
 fi
 
 # 原子替换指针：客户端任一时刻读到的都是完整的 current.json
