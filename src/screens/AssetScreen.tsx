@@ -386,7 +386,10 @@ function CurrencySectionHeader({
           用户只会判定「坏了」。单账户组的合计虽然等于那行余额，但它是这一组唯一的
           「汇总读数」，且收起后是唯一还留在屏上的数字，位置一致性比省这点宽度重要。 */}
       <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: spacing.sm }}>
-        <MoneyText value={total} variant="subhead" weight="600" color={semantic.textSecondary} />
+        {/* shrinkLadder={null}：固定字号、不自动降档。这里没有父级给的定宽，MoneyText 只能拿
+            「自身盒宽 = 内容宽」判档 —— Android 上估算宽略大于实绘宽，会一路降到地板、地板仍判放不下
+            又跳回顶档，字号无限循环（真机录屏：合计数字持续闪烁重影）。这一行 flexWrap，放不下会整体换行。 */}
+        <MoneyText value={total} variant="subhead" weight="600" color={semantic.textSecondary} shrinkLadder={null} />
         <CollapseChevron collapsed={collapsed} />
       </View>
     </PressableScale>
@@ -1728,7 +1731,7 @@ export default function AssetScreen({ route }: any) {
                   <AccountTransactionList
                     transactions={accountTransactions}
                     categories={categories}
-                    assetId={sheetAsset.id}
+                    assetId={sheetAsset.id}
                     resolveAsset={getAssetById}
                     // 点行 → 账单详情（带上「这个钱包」视角：转出钱包看 −，转入钱包看 +）
                     onPressTx={(tx) =>

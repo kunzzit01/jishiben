@@ -35,8 +35,11 @@ interface AuthContextValue {
   sessionExpired: boolean;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
   signUp: (email: string, password: string) => Promise<AuthActionResult>;
-  /** Google 登录（Android 原生）：成功后写入本系统会话，失败返回稳定错误码 */
-  signInWithGoogle: (intent?: 'login' | 'signup') => Promise<AuthActionResult>;
+  /**
+   * Google 登录：成功后写入本系统会话，失败返回稳定错误码。
+   * 原生端不传 idToken（内部调 SDK 取）；Web 端由 GIS 按钮回调给出 idToken 后直接传入。
+   */
+  signInWithGoogle: (intent?: 'login' | 'signup', idToken?: string) => Promise<AuthActionResult>;
   /** 删除账号：成功后清本地会话 */
   deleteAccount: (payload: { password?: string; confirmEmail?: string }) => Promise<AuthActionResult>;
   signOut: () => Promise<void>;
@@ -178,8 +181,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signInWithGoogle: AuthContextValue['signInWithGoogle'] = async (intent = 'login') => {
-    const tokenResult = await getGoogleIdToken();
+  const signInWithGoogle: AuthContextValue['signInWithGoogle'] = async (intent = 'login', idToken) => {
+    const tokenResult = idToken ? { kind: 'ok' as const, idToken } : await getGoogleIdToken();
     if (tokenResult.kind === 'cancelled') {
       // 用户主动取消：不弹错、不动当前会话
       return { ok: false, error: 'google_cancelled' };

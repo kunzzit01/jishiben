@@ -15,6 +15,9 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 ENV EXPO_PUBLIC_API_BASE_URL=/
 ENV EXPO_NO_TELEMETRY=1
+# Web 端 Google 登录（公开值，不是 Secret）：留空则 Web 不显示 Google 按钮
+ARG GOOGLE_WEB_CLIENT_ID=
+ENV EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
 RUN npx expo export --platform web --output-dir dist --clear
 
 FROM nginx:1.27-alpine AS runtime

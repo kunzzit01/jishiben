@@ -34,6 +34,7 @@ import PressableScale from '../components/PressableScale';
 
 import BackButton from '../components/ui/BackButton';
 import GoogleLogo from '../components/GoogleLogo';
+import GoogleWebButton, { GOOGLE_WEB_BUTTON_SUPPORTED } from '../components/GoogleWebButton';
 import { useCustomAvatar, setCustomAvatar, clearCustomAvatar } from '../utils/avatarStore';
 
 import { AppText, GlassView, HeroGradient, withAlpha } from '../components/ui';
@@ -50,10 +51,11 @@ const GOOGLE_BTN_BORDER = 'rgba(60,64,67,0.40)';
 const GOOGLE_BTN_TEXT = '#1F1F1F';
 
 /**
- * 第一版 Google 登录只在原生端可用；生产 Web 不展示假入口（方案 §1）。
- * 但本地开发（__DEV__）的 web 预览要能看到按钮设计，因此开发态放行 —— 点击只提示「Web 暂不支持」。
+ * Web 端 Google 登录：配置了 EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID 时用 Google 官方按钮（GIS）真实登录。
+ * 未配置时生产 Web 不展示假入口（方案 §1）；本地开发（__DEV__）仍显示自绘按钮预览，点击提示「Web 暂不支持」。
  */
-const GOOGLE_ENABLED = Platform.OS !== 'web' || __DEV__;
+const GOOGLE_WEB_LIVE = Platform.OS === 'web' && GOOGLE_WEB_BUTTON_SUPPORTED;
+const GOOGLE_ENABLED = Platform.OS !== 'web' || GOOGLE_WEB_LIVE || __DEV__;
 
 const AVATAR_STORAGE_KEY = '@jizhang/avatar';
 // 用户是否在 App 内自己选过头像：为 '1' 时优先于 Google 头像
@@ -304,15 +306,16 @@ export default function AuthScreen({ navigation }: any) {
     // 成功：留在本页,user 状态切换后自动变为"个人中心"视图
   };
 
-  const handleGoogle = async () => {
-    // 本地 web 预览（web-preview）：只验证按钮设计，不发起真实登录
-    if (Platform.OS === 'web') {
+  /** idToken：Web 端由 Google 官方按钮回调给出；原生端不传，由 SDK 内部获取 */
+  const handleGoogle = async (idToken?: string) => {
+    // 本地 web 预览（未配置 Web Client ID）：只验证按钮设计，不发起真实登录
+    if (Platform.OS === 'web' && !idToken) {
       dialog.alert({ title: tr('auth.googleWebPreview') });
       return;
     }
     if (busy) return;
     setBusy(true);
-    const r = await signInWithGoogle(mode === 'signup' ? 'signup' : 'login');
+    const r = await signInWithGoogle(mode === 'signup' ? 'signup' : 'login', idToken);
     setBusy(false);
     if (r.ok) return;
     // 取消是正常操作：不弹错
@@ -619,20 +622,29 @@ export default function AuthScreen({ navigation }: any) {
                     <AppText variant="caption" color={semantic.textSecondary}>{tr('auth.orOtherWays')}</AppText>
                     <View style={[styles.orLine, { backgroundColor: semantic.hairline }]} />
                   </View>
-                  <PressableScale
-                    style={styles.googleBtn}
-                    activeScale={0.98}
-                    disabled={busy}
-                    onPress={() => void handleGoogle()}
-                    accessibilityRole="button"
-                    accessibilityLabel={tr('auth.googleContinue')}
-                    testID="auth-google"
-                  >
-                    <GoogleLogo size={18} />
-                    <AppText variant="subhead" weight="600" color={GOOGLE_BTN_TEXT}>
-                      {tr('auth.googleContinue')}
-                    </AppText>
-                  </PressableScale>
+                  {GOOGLE_WEB_LIVE ? (
+                    // Web：Google 官方按钮（点击由 Google 接管，回调给出 ID Token）
+                    <GoogleWebButton
+                      intent={mode === 'signup' ? 'signup' : 'login'}
+                      disabled={busy}
+                      onCredential={(token) => void handleGoogle(token)}
+                    />
+                  ) : (
+                    <PressableScale
+                      style={styles.googleBtn}
+                      activeScale={0.98}
+                      disabled={busy}
+                      onPress={() => void handleGoogle()}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('auth.googleContinue')}
+                      testID="auth-google"
+                    >
+                      <GoogleLogo size={18} />
+                      <AppText variant="subhead" weight="600" color={GOOGLE_BTN_TEXT}>
+                        {tr('auth.googleContinue')}
+                      </AppText>
+                    </PressableScale>
+                  )}
                 </>
               ) : null}
 

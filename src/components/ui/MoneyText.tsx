@@ -182,6 +182,12 @@ function fitsByEm(em: number, fontSize: number, spacingTotal: number, availableW
   return em * fontSize + spacingTotal <= availableWidth;
 }
 
+/**
+ * 自测盒宽判「被裁」的容差（px）：onLayout 盒宽取整、文本框与隐藏测量层的亚像素差都在 1px 内，
+ * 不留容差会把「刚好放下」误判成被裁，触发不必要的降档。
+ */
+const SELF_FIT_SLACK_PX = 1;
+
 /** 能放下的最大档位；-1 = 连最小档都放不下 */
 function tierFitting(
   em: number,
@@ -575,7 +581,40 @@ export function MoneyText({
     measuredEm === null &&
     availableWidth > 0 &&
     !fitsByEm(estimatedEm, ladder[0] ?? token.fontSize, spacingTotal, availableWidth);
-  const fullTier = tierFitting(widthEm, spacingTotal, ladder, availableWidth);
+  // 「自测盒宽」模式：父级没给 availableWidth，只能拿自己 onLayout 的盒宽判档。
+  // 这个盒宽在「宽 = 内容宽」的容器里随档位变 → 旧逻辑会「降档 → 盒子变窄 → 再降 → 地板仍判放不下
+  // → Math.max(0, −1) 跳回顶档」无限循环（Android 真机：资产页分组合计持续闪烁重影）。
+  // 改为：同一金额（fullText + 阶梯）内档位**只降不升**，且只在**实测**确认被裁（盒宽 < 实测自然宽）时才降；
+  // 连地板都放不下就停在地板（尽力显示），不再跳回顶档。单调 + 有界 → 必然收敛。
+  const selfMeasured = !hero && !(availableWidthProp !== undefined && availableWidthProp > 0);
+  const selfTierKey = `${fullText}|${ladder.join(',')}`;
+  const selfTierRef = useRef<{ key: string; tier: number; floorFailed: boolean }>({
+    key: selfTierKey,
+    tier: 0,
+    floorFailed: false,
+  });
+  if (selfTierRef.current.key !== selfTierKey) {
+    selfTierRef.current = { key: selfTierKey, tier: 0, floorFailed: false };
+  }
+  if (selfMeasured && availableWidth > 0 && measuredEm !== null) {
+    const state = selfTierRef.current;
+    const currentSize = ladder[Math.min(state.tier, ladder.length - 1)] ?? token.fontSize;
+    const naturalWidth = measuredEm * currentSize + spacingTotal;
+    if (availableWidth + SELF_FIT_SLACK_PX < naturalWidth) {
+      const fitting = tierFitting(measuredEm, spacingTotal, ladder, availableWidth + SELF_FIT_SLACK_PX);
+      if (fitting < 0) {
+        state.tier = ladder.length - 1;
+        state.floorFailed = true;
+      } else {
+        state.tier = Math.max(state.tier, fitting);
+      }
+    }
+  }
+  const fullTier = selfMeasured
+    ? selfTierRef.current.floorFailed
+      ? -1
+      : selfTierRef.current.tier
+    : tierFitting(widthEm, spacingTotal, ladder, availableWidth);
   // 紧凑格式只在**实测确认**放不下时才启用：估算有 ±3% 误差，在「父容器宽度=内容宽」
   // 的地方（TransactionRow 的金额、ListRow 的值列）会把放得下的金额误判成放不下，
   // 屏上就会莫名变成 +6.8k 这种缩写（自检里抓到过）。
@@ -603,8 +642,14 @@ export function MoneyText({
   const tier = hero
     ? 0
     : useCompact
-      ? Math.max(0, tierFitting(estimateEm(shownText), token.letterSpacing * shownText.length, ladder, availableWidth))
-      : Math.max(0, fullTier, digitTier(moneyIntDigits(fullText)));
+      ? selfMeasured
+        ? // 自测盒宽下不能再拿盒宽对紧凑文本判档（同样会追成反馈环）：完整金额连地板都放不下才会走到这里，
+          // 紧凑文本直接用地板档，稳定且必然更短
+          ladder.length - 1
+        : Math.max(0, tierFitting(estimateEm(shownText), token.letterSpacing * shownText.length, ladder, availableWidth))
+      : selfMeasured
+        ? Math.max(selfTierRef.current.tier, digitTier(moneyIntDigits(fullText)))
+        : Math.max(0, fullTier, digitTier(moneyIntDigits(fullText)));
   const fontSize = hero ? heroFitSize : ladder[Math.min(tier, ladder.length - 1)] ?? token.fontSize;
   const lineHeight = Math.round((token.lineHeight / token.fontSize) * fontSize);
   // V2.2c：≥28 号的大金额字距 −2%（40 号 = −0.8，与 display 令牌同值）；Hero 走自己的 −4.14%
