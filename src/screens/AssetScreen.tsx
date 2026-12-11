@@ -1147,10 +1147,10 @@ export default function AssetScreen({ route }: any) {
       .join(' · ');
   }, [sheetAsset, t]);
 
-  // 头部大余额：信用卡按欠费口径（与原欠款块完全一致：欠款显示成绝对值 + 减号），其余显示当前余额
+  // 头部大余额：信用卡按欠费口径，欠款是负资产 → 显示负数（−已用额度）；没欠款显示 0；其余显示当前余额
   const sheetHeroBalance = sheetAsset
     ? sheetAsset.type === 'credit'
-      ? Math.max(0, -getAssetBalance(sheetAsset.id))
+      ? Math.min(0, getAssetBalance(sheetAsset.id)) || 0
       : getAssetBalance(sheetAsset.id)
     : 0;
 
@@ -1272,13 +1272,13 @@ export default function AssetScreen({ route }: any) {
         icon={a.icon as IconName}
         title={a.name}
         subtitle={isCredit ? creditSubtitle : accountSubtitle}
-        // 信用卡：主数字是欠款（正数，与「欠款」语义一致；分组头已标币种）；其余账户就是余额。
+        // 信用卡：主数字是欠款，欠款是负资产 → 显示负数（与分组合计口径一致）；其余账户就是余额。
         // V2.2c：行余额 17/600（text.primary + tabular，AppText 统一给等宽数字）
         // 金额栏拿到的预算 → MoneyText 先按阶降字号；降到地板仍放不下才用紧凑格式
         // （长按看完整金额、读屏也读完整金额），绝不再去挤压左侧文字栏
         value={(amountWidth) => (
           <MoneyText
-            value={isCredit ? owed : balance}
+            value={isCredit ? (owed > 0 ? -owed : 0) : balance}
             variant="body"
             weight="600"
             availableWidth={amountWidth}

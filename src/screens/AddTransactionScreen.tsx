@@ -1,5 +1,5 @@
 import { usePremium, PremiumRequired } from '../context/PremiumContext';
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -1212,12 +1212,20 @@ function fxAmountText(raw: string, live: string | null): string {
     const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
       setKeyboardVisible(true);
       setKeyboardHeight(e?.endCoordinates?.height ?? 0);
-      // 系统键盘弹出 → 自绘面板收起让位；但备注框聚焦的共存场景例外
-      if (isFocused && !noteFocusRef.current) setAmountKeypadOpen(false);
+      // 系统键盘弹出 → 自绘面板收起让位；但备注框聚焦的共存场景例外。
+      // 只在「别的真实输入框」拿到焦点时才收：备注刚聚焦又被点金额等字段失焦时，迟到的
+      // keyboardDidShow 会看到 noteFocusRef=false，若照收面板，会和随后的 keyboardDidHide
+      // 重新打开面板互相打架（键盘闪退闪现）。此刻没有任何输入框聚焦 = 键盘正在退场，不动面板。
+      const focusedInput = TextInput.State?.currentlyFocusedInput?.();
+      if (isFocused && !noteFocusRef.current && focusedInput && focusedInput !== noteInputRef.current) {
+        setAmountKeypadOpen(false);
+      }
       if (Platform.OS === 'android' && isFocused && noteFocusRef.current) {
         const kbTop = e?.endCoordinates?.screenY;
         // 等键盘动画/窗口缩放落定再量；量的是「当前已上抬量」折回去之前的原始底边
         setTimeout(() => {
+          // 120ms 内备注已失焦（用户马上点了别的字段）→ 不再上抬，免得完整计算器被顶到半空
+          if (!noteFocusRef.current) return;
           footerRef.current?.measureInWindow((_x, y, _w, h) => {
             if (kbTop == null || !h) return;
             const rawBottom = y + h + androidKbLiftRef.current;
@@ -1238,11 +1246,33 @@ function fxAmountText(raw: string, live: string | null): string {
       // 系统键盘收起 → 自绘面板重新出现（含 Android 返回键收起键盘的情况）
       if (isFocused && !noteFocusRef.current) setAmountKeypadOpen(true);
     });
+    // iOS 有 keyboardWillHide：键盘一开始下落就撤掉面板上抬，面板与键盘同步落下，不再先悬空再掉
+    const willHideSub =
+      Platform.OS === 'ios'
+        ? Keyboard.addListener('keyboardWillHide', () => setKeyboardVisible(false))
+        : null;
     return () => {
       showSub.remove();
       hideSub.remove();
+      willHideSub?.remove();
     };
   }, [isFocused]);
+
+  // 备注框聚焦 / 失焦（两处计算器面板共用）。
+  // 失焦时（比如输入完备注直接点上方金额/汇率等字段）系统键盘还在退场动画里，
+  // keyboardDidHide 要等动画结束才来——在那之前面板仍按「键盘高度」上抬，
+  // 而数字键已经恢复显示，于是整块计算器先被顶到半空再掉下来，两套键盘互相打架。
+  // 所以失焦当下就撤掉上抬，让计算器直接回到底部，系统键盘从它上面滑走。
+  const handleNoteFocus = useCallback(() => {
+    noteFocusRef.current = true;
+    setNoteEditing(true);
+  }, []);
+  const handleNoteBlur = useCallback(() => {
+    noteFocusRef.current = false;
+    setNoteEditing(false);
+    setAndroidLift(0);
+    if (Platform.OS === 'ios') setKeyboardVisible(false);
+  }, []);
 
   // 键盘区实际占掉的高度 = 面板本身 + 底部让位（类别网格的停止线、字段滚动居中都用这一个值，不再各处各算）
   const keypadAreaH = keypadPanelH + keypadBottomPad;
@@ -2513,8 +2543,8 @@ function fxAmountText(raw: string, live: string | null): string {
               onRemoveReceipt={() => setReceiptUri(null)}
               onPreviewReceipt={() => setReceiptPreviewOpen(true)}
               noteInputRef={noteInputRef}
-              onNoteFocus={() => { noteFocusRef.current = true; setNoteEditing(true); }}
-              onNoteBlur={() => { noteFocusRef.current = false; setNoteEditing(false); }}
+              onNoteFocus={handleNoteFocus}
+              onNoteBlur={handleNoteBlur}
               noteOnly={noteOnly}
             />
           </View>
@@ -2750,7 +2780,8 @@ function fxAmountText(raw: string, live: string | null): string {
               testID="addtx-account-row"
             >
               <View style={styles.walletNameRow}>
-                <AppText variant="subhead" weight="500" color={semantic.textPrimary} numberOfLines={1}>
+                {/* 名称可收缩 + 省略号：长钱包名不再把右侧箭头挤出卡片 */}
+                <AppText variant="subhead" weight="500" color={semantic.textPrimary} numberOfLines={1} style={styles.walletName}>
                   {selectedAsset ? selectedAsset.name : t('common.notSelected')}
                 </AppText>
                 <Ionicons name="chevron-down" size={14} color={semantic.textSecondary} />
@@ -2915,8 +2946,8 @@ function fxAmountText(raw: string, live: string | null): string {
             onRemoveReceipt={() => setReceiptUri(null)}
             onPreviewReceipt={() => setReceiptPreviewOpen(true)}
             noteInputRef={noteInputRef}
-            onNoteFocus={() => { noteFocusRef.current = true; setNoteEditing(true); }}
-            onNoteBlur={() => { noteFocusRef.current = false; setNoteEditing(false); }}
+            onNoteFocus={handleNoteFocus}
+            onNoteBlur={handleNoteBlur}
               noteOnly={noteOnly}
           />
         </View>
@@ -3097,7 +3128,8 @@ function makeStyles(colors: ThemeColors, isDark: boolean, semantic: SemanticColo
   walletDivider: { width: 1, height: 20, backgroundColor: semantic.hairline },
   // 钱包信息：两行左对齐、整体垂直居中，吃掉卡片剩余宽度（窄屏由 numberOfLines 兜底）
   walletInfo: { flex: 1, minWidth: 0, justifyContent: 'center', rowGap: 1 },
-  walletNameRow: { flexDirection: 'row', alignItems: 'center', columnGap: 2 },
+  walletNameRow: { flexDirection: 'row', alignItems: 'center', columnGap: 2, minWidth: 0 },
+  walletName: { flexShrink: 1, minWidth: 0 },
   // 金额那一行：币种贴左、每月开关贴右（与账户卡 / 类别网格同一条左右边界）
   heroTopRow: {
     flexDirection: 'row',
