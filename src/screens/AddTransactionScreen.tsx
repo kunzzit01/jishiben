@@ -2771,6 +2771,8 @@ function fxAmountText(raw: string, live: string | null): string {
             <View style={styles.walletDivider} />
             {/* 钱包信息：点这里开钱包（账户）选择；名称后不再重复「· 币种」 */}
             <PressableScale
+              // 外层 Pressable 也要能收缩：只给内层 style 时外层按内容撑宽，长名称会把箭头顶出卡片
+              containerStyle={styles.walletInfoContainer}
               style={styles.walletInfo}
               activeScale={0.98}
               hitSlop={0}
@@ -3127,6 +3129,7 @@ function makeStyles(colors: ThemeColors, isDark: boolean, semantic: SemanticColo
   // 短竖线：卡片高度中段 20，不贯穿整卡
   walletDivider: { width: 1, height: 20, backgroundColor: semantic.hairline },
   // 钱包信息：两行左对齐、整体垂直居中，吃掉卡片剩余宽度（窄屏由 numberOfLines 兜底）
+  walletInfoContainer: { flex: 1, minWidth: 0 },
   walletInfo: { flex: 1, minWidth: 0, justifyContent: 'center', rowGap: 1 },
   walletNameRow: { flexDirection: 'row', alignItems: 'center', columnGap: 2, minWidth: 0 },
   walletName: { flexShrink: 1, minWidth: 0 },
