@@ -12,7 +12,11 @@ http:
     jishiben-acme:
       rule: "Host(`187.127.125.136`) && PathPrefix(`/.well-known/acme-challenge/`)"
       entryPoints: [web]
-      priority: 1000000
+      # 要排在 :80 上「http 跳 https」那条自动生成的路由前面。那条默认的优先级比用户路由能设的上限还高，
+      # 所以 Traefik 启动参数里把它降到 1000000（--entrypoints.web.http.redirections.entrypoint.priority=1000000），
+      # 这里比它高。另外 Traefik 的证书解析器必须是 tlschallenge：用 httpchallenge 时挑战路径被 Traefik 自己拦下，
+      # 这条路由优先级再高也没用（docs/HTTPS-IP-DEPLOY.md「二」）
+      priority: 2147483647
       service: jishiben-acme
   services:
     jishiben-acme:

@@ -37,7 +37,30 @@ Traefik 日志：ERR Cannot retrieve the ACME challenge for 187.127.125.136 (tok
 曾尝试让用户路由接管挑战路径（`priority` 逐步提到 2147483647），**重启后仍 404** —
 说明 Traefik 内置 ACME 处理器的优先级无法被用户路由覆盖。
 
-**因此 HTTP-01 只能由 certbot standalone 在 :80 完成，验证期间需短暂停 Traefik（约 15 秒）。**
+~~因此 HTTP-01 只能由 certbot standalone 在 :80 完成，验证期间需短暂停 Traefik（约 15 秒）。~~
+
+### 2026-12-15 改为不停 Traefik
+
+停 Traefik 的代价太大：它是整台服务器的入口，一停 kunzzgroup.com、chat.kunzzgroup.com 等所有网站都断。
+2026-12-15 18:17 那次停下后 :80 仍被占用，certbot 绑不上端口，一直等到 systemd 的 300 秒超时，**所有网站断了 5 分钟**，证书也没续成；
+之后每 6 小时还会再来一次。
+
+上面「用户路由抢不过」的真正原因：Traefik 的 `letsencrypt` 解析器用的是 `httpchallenge`（entrypoint=web），
+它在 :80 上**拦下所有** `/.well-known/acme-challenge/` 请求自己处理，用户路由优先级再高也没用。
+
+改法：
+
+1. Traefik 自己的证书改用 **TLS-ALPN-01**（`/docker/traefik/docker-compose.yml` 里
+   `--certificatesresolvers.letsencrypt.acme.httpchallenge=true` 和 `...httpchallenge.entrypoint=web` 两行
+   换成 `--certificatesresolvers.letsencrypt.acme.tlschallenge=true`）。它用的所有域名都直接解析到这台服务器，443 也由 Traefik 自己终结，所以可行。
+2. :80 上「http 跳 https」那条自动生成的路由，默认优先级比用户路由能设的上限（MaxInt − 1000）还高，用户路由永远抢不过
+   （设更大的值 Traefik 报 `exceeds the max user-defined priority`，路由直接不加载）。所以启动参数再加一行
+   `--entrypoints.web.http.redirections.entrypoint.priority=1000000`，`jishiben-acme.yml` 用 2147483647。
+   :80 上只有这两条路由（别的网站都只挂 websecure），普通路由的默认优先级是规则长度（几十），照样先被跳到 https。
+3. :80 的挑战路径空出来，`jishiben-acme.yml` 那条路由终于生效：`http://187.127.125.136/.well-known/acme-challenge/<token>` → jishiben-web → `deploy/acme-webroot`。
+4. certbot 改用 **webroot**：webroot 是 `/var/lib/jishiben-acme`，里面 `.well-known/acme-challenge` 是指向 `/opt/jishiben/deploy/acme-webroot` 的软链接（脚本自己建）。
+
+**续期和签发都不再碰 Traefik。**
 
 ## 三、文件清单（都在仓库里）
 
@@ -86,14 +109,15 @@ sudo systemctl enable --now jishiben-cert-renew.timer
 systemctl list-timers jishiben-cert-renew.timer
 ```
 
-设计要点：**先看剩余有效期再决定是否动手**
+设计要点（2026-12-15 起）：**从不碰 Traefik**
 
-| 剩余有效期 | 行为 |
-|---|---|
-| > 60 小时 | 直接退出，**完全不碰 Traefik**（日志 `SKIP: remaining > 60h`） |
-| ≤ 60 小时 | 停 Traefik → certbot renew → 起 Traefik → 部署新证书（约 15 秒） |
+每 6 小时跑一次 `certbot renew --webroot`：没到续期时间 certbot 自己跳过（日志 `renew skip (no new cert)`），
+到了就续，新证书复制给 Traefik 并 touch `jishiben-tls.yml` 让它重载。
 
-> 早期版本每次运行都停 Traefik，而 timer 每 6 小时一次 → 业务站点每天无故中断约 4 次，已修正。
+> 以前的版本要停 Traefik：最早每次都停（每天断 4 次），后来改成剩 ≤ 60 小时才停，
+> 但 12-15 那次 :80 被占、续期失败，所有网站断了 5 分钟。见「二」。
+
+前提：Traefik 的证书解析器是 `tlschallenge`（不是 `httpchallenge`），否则 :80 的挑战请求被 Traefik 拦下，webroot 收不到。
 
 ## 六、验收结果（2026-10-26 实测）
 
@@ -133,8 +157,12 @@ sudo rm /docker/traefik/dynamic/jishiben-tls.yml
 # 停掉自动续期
 sudo systemctl disable --now jishiben-cert-renew.timer
 
-# 撤掉 ACME 转发路由（本方案未使用，若曾加入则一并删）
+# 撤掉 ACME 转发路由（续期靠它，撤了就续不了）
 sudo rm -f /docker/traefik/dynamic/jishiben-acme.yml
+
+# Traefik 改回 httpchallenge：/docker/traefik/docker-compose.yml.before-tlschallenge 是改之前的备份
+sudo cp /docker/traefik/docker-compose.yml.before-tlschallenge /docker/traefik/docker-compose.yml
+cd /docker/traefik && sudo docker compose up -d
 ```
 
 App 侧回滚：把 `eas.json` 的 `EXPO_PUBLIC_API_BASE_URL` 改回旧值重新打包即可，服务端无需改动。

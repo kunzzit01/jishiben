@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# 一次性签发 Let's Encrypt IP 证书（HTTP-01 standalone）
+# 一次性签发 Let's Encrypt IP 证书（HTTP-01 webroot，不停 Traefik）
 #
-# 为什么必须停 Traefik：实测 Traefik 3.7.6 内置 ACME 挑战处理器无法被用户路由覆盖
-# （priority 2147483647 仍返回 404），而 HTTP-01 必须由 :80 提供服务。
+# 2026-12-15 起不再用 standalone、不再停 Traefik（docs/HTTPS-IP-DEPLOY.md「二」）：
+# Traefik 自己的证书走 443（tlschallenge），:80 的挑战路径由 jishiben-acme.yml 转给 jishiben-web，
+# certbot 把挑战文件写进 deploy/acme-webroot（经 /var/lib/jishiben-acme 的软链接）。
 #
 # 用法：
 #   ./issue-ip-cert.sh                 # staging（默认，先验证流程）
 #   ./issue-ip-cert.sh --production    # 正式证书
 #   ./issue-ip-cert.sh --production --reset   # 先删掉 staging 的 lineage 再签正式（推荐）
-#
-# 安全措施：trap 保证无论成功失败，退出时一定把 Traefik 拉起来。
 set -euo pipefail
 
 IP="187.127.125.136"
 EMAIL="admin@srv1808383.hstgr.cloud"
-TRAEFIK="traefik-traefik-1"
+ACME_ROOT="/var/lib/jishiben-acme"
+CHALLENGE_DIR="/opt/jishiben/deploy/acme-webroot"
 
 PROD=0
 RESET=0
@@ -35,14 +35,13 @@ if [ "$RESET" = "1" ]; then
   rm -rf "/etc/letsencrypt/live/$IP" "/etc/letsencrypt/archive/$IP" "/etc/letsencrypt/renewal/$IP.conf"
 fi
 
-echo "==> 停止 Traefik（让出 :80，预计 20-40 秒）"
-docker stop "$TRAEFIK" >/dev/null
-trap 'echo "==> 恢复 Traefik"; docker start "$TRAEFIK" >/dev/null; echo "    ok"; curl -sk -o /dev/null -w "    kunzzgroup.com → %{http_code}\n" https://kunzzgroup.com/ || true' EXIT
+mkdir -p "$ACME_ROOT/.well-known" "$CHALLENGE_DIR"
+ln -sfn "$CHALLENGE_DIR" "$ACME_ROOT/.well-known/acme-challenge"
 
-sleep 2
-echo "==> 申请证书（staging=${PROD:+0}${PROD:-1} / $([ $PROD = 1 ] && echo production || echo staging)）"
-/snap/bin/certbot certonly --standalone \
+echo "==> 申请证书（$([ $PROD = 1 ] && echo production || echo staging)）"
+/snap/bin/certbot certonly --webroot -w "$ACME_ROOT" \
   --ip-address "$IP" \
+  --cert-name "$IP" \
   --preferred-profile shortlived \
   $STAGING_FLAG \
   --non-interactive --agree-tos -m "$EMAIL"
