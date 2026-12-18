@@ -102,22 +102,53 @@ export function BottomSheet({
   const showClose = closeButton ?? !!title;
   const styles = useMemo(() => makeStyles(spacing), [spacing]);
 
-  // 键盘避让：iOS 的系统键盘弹出时窗口高度不变（安卓是 adjustResize，窗口自己缩小、
-  // 抽屉自然停在键盘上沿），所以只有 iOS 需要把抽屉整体抬到键盘上沿。
+  // 键盘避让：iOS 的系统键盘弹出时窗口高度不变，抽屉整体抬到键盘上沿，
   // 高度取 keyboardDidShow 的真实 endCoordinates.height（与记一笔页同一套事件源，不另建一套）。
+  // 安卓：edge-to-edge 下窗口不一定随 adjustResize 缩小（搜狗 / 讯飞等输入法会直接盖住抽屉），
+  // 与记一笔页备注框同一套做法 —— 不假设「窗口缩没缩」，键盘弹出后量面板实际底边与键盘上沿的
+  // 重叠量，重叠多少抬多少（窗口已缩的机型量出来是 0，不会重复上抬）。
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [androidKbLift, setAndroidKbLift] = useState(0);
+  const androidKbLiftRef = useRef(0);
+  const sheetRef = useRef<View>(null);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   useEffect(() => {
+    let measureTimer: ReturnType<typeof setTimeout> | undefined;
+    const setAndroidLift = (v: number) => {
+      androidKbLiftRef.current = v;
+      setAndroidKbLift(v);
+    };
     const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
       setKeyboardHeight(e?.endCoordinates?.height ?? 0);
+      if (Platform.OS !== 'android') return;
+      const kbTop = e?.endCoordinates?.screenY;
+      if (measureTimer) clearTimeout(measureTimer);
+      // 等键盘动画 / 窗口缩放落定再量；量的是扣掉「当前已上抬量」之后的原始底边
+      measureTimer = setTimeout(() => {
+        if (!visibleRef.current || kbTop == null) return;
+        sheetRef.current?.measureInWindow((_x, y, _w, h) => {
+          if (!h) return;
+          // 入场 / 下拉中的位移也扣掉：量的是面板停稳时的底边
+          const rawBottom = y + h - translateY.value + androidKbLiftRef.current;
+          setAndroidLift(Math.max(0, Math.round(rawBottom - kbTop)));
+        });
+      }, 120);
     });
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      if (measureTimer) clearTimeout(measureTimer);
+      setKeyboardHeight(0);
+      setAndroidLift(0);
+    });
     return () => {
+      if (measureTimer) clearTimeout(measureTimer);
       showSub.remove();
       hideSub.remove();
     };
   }, []);
   // 上抬量夹在「抽屉仍完整留在顶部安全区之下」的范围内：矮屏 + 高键盘不会把抽屉顶出屏幕
-  const keyboardLift = Platform.OS === 'ios' ? Math.max(0, Math.min(keyboardHeight, windowHeight - insets.top)) : 0;
+  const rawKeyboardLift = Platform.OS === 'ios' ? keyboardHeight : androidKbLift;
+  const keyboardLift = Math.max(0, Math.min(rawKeyboardLift, windowHeight - insets.top));
   // 面板最大高度 = min(屏高 × maxHeightRatio, 视口高 − 顶部安全区 − 键盘上抬量)。
   // 底部安全区由面板自己的 paddingBottom（bottomInset + spacing.lg）让出，不再从 maxHeight 里减一次，
   // 否则底部会多留一条空带。内容超高时由 children 里的 ScrollView（flexShrink: 1）内部滚动。
@@ -293,12 +324,13 @@ export function BottomSheet({
             // 内容底部留白 = 安全区 + 16（用户定版；不能用 max，否则三键导航机型会贴死）
             paddingBottom: bottomInset + spacing.lg,
             maxHeight: panelMaxHeight,
-            // iOS 键盘弹起时整体抬到键盘上沿（安卓窗口已自行缩小，这里恒为 0）
+            // 键盘弹起时整体抬到键盘上沿（iOS 用键盘高度；安卓用实测重叠量，窗口已缩的机型为 0）
             marginBottom: keyboardLift,
           },
           sheetAnimStyle,
           style,
         ]}
+        ref={sheetRef}
         onLayout={(e) => {
           sheetHeight.value = Math.round(e.nativeEvent.layout.height);
         }}

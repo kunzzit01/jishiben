@@ -39,7 +39,8 @@ export function BudgetRenameSheet({ visible, initialName, fallbackName, onClose,
           onChangeText={setText}
           placeholder={fallbackName}
           placeholderTextColor={semantic.textTertiary}
-          autoFocus
+          // 不 autoFocus（用户 2026-12-18）：长按进来先看到完整面板（改名 / 取消 / 保存 / 清除），
+          // 键盘抢在面板滑入前弹出会让人以为没有操作面板；要改名再点输入框
           maxLength={20}
           returnKeyType="done"
           onSubmitEditing={() => onSubmit(text)}
