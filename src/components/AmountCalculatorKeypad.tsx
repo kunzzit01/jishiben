@@ -13,7 +13,7 @@
 // 面板总高用 keypadPanelHeight() 算（调用方的遮挡高度 / 滚动停止线用它，不再用写死的常量）。
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../theme/useTheme';
@@ -76,6 +76,9 @@ interface AmountCalculatorKeypadProps {
   hideDateKey?: boolean;
   /** 只显示备注行、收起数字键：安卓备注聚焦时用，让备注框单独贴在系统键盘上方（而不是整块计算器被顶上去） */
   noteOnly?: boolean;
+  /** 备注联想：历史里含当前输入的备注（调用方只在备注编辑中传），点一下整句填入 */
+  noteSuggestions?: string[];
+  onPickNoteSuggestion?: (text: string) => void;
 }
 
 export function AmountCalculatorKeypad({
@@ -97,6 +100,8 @@ export function AmountCalculatorKeypad({
   selectedDate,
   hideDateKey,
   noteOnly,
+  noteSuggestions,
+  onPickNoteSuggestion,
 }: AmountCalculatorKeypadProps) {
   const { semantic, gradients } = useTheme();
   const t = useT();
@@ -170,6 +175,39 @@ export function AmountCalculatorKeypad({
       <View pointerEvents="none" style={[styles.panelTopLine, { backgroundColor: semantic.hairline }]} />
 
       {/* 备注 + 收据芯片：常驻在数字区上方。没传 onNoteChange 的调用方不显示这一条 */}
+      {/* 备注联想条：输入到历史备注里出现过的字 → 横向芯片列出整句，点一下复用。
+          keyboardShouldPersistTaps：点芯片时不先把系统键盘收掉（否则第一下只会失焦） */}
+      {onNoteChange && onPickNoteSuggestion && !!noteSuggestions?.length && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="always"
+          style={styles.suggestRow}
+          contentContainerStyle={styles.suggestRowContent}
+        >
+          {noteSuggestions.map((text) => (
+            <Pressable
+              key={text}
+              onPress={() => {
+                hapticSelection();
+                onPickNoteSuggestion(text);
+              }}
+              style={({ pressed }) => [
+                styles.suggestChip,
+                { backgroundColor: pressed ? semantic.keyTilePressed : semantic.keyTile, borderColor: semantic.keyTileHairline },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={text}
+            >
+              <Ionicons name="time-outline" size={14} color={semantic.textTertiary} />
+              <Text numberOfLines={1} style={[styles.suggestChipText, { color: semantic.textPrimary }]}>
+                {text}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+
       {onNoteChange && (
         <View style={[styles.noteRow, isShort && styles.noteRowShort]}>
           <View style={[styles.noteInputPill, { height: notePillHeight, backgroundColor: semantic.keyTile }]}>
@@ -352,6 +390,20 @@ const styles = StyleSheet.create({
     columnGap: 10,
   },
   noteRowShort: { paddingBottom: 4 },
+  // 备注联想条：只在备注编辑中出现（不计入 keypadPanelHeight——那是数字键常驻态的高度）
+  suggestRow: { flexGrow: 0, marginBottom: 6 },
+  suggestRowContent: { paddingHorizontal: 4, columnGap: 8 },
+  suggestChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 34,
+    maxWidth: 220,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    columnGap: 6,
+  },
+  suggestChipText: { fontSize: 14, flexShrink: 1 },
   // 备注胶囊：全圆角，左图标 + 输入框
   noteInputPill: {
     flex: 1,

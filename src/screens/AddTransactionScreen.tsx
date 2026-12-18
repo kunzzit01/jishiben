@@ -26,6 +26,7 @@ import Svg, { Circle, Defs, Mask, Path, Rect } from 'react-native-svg';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useApp } from '../context/AppContext';
 import { getAssetDisplayBalance } from '../utils/creditCard';
+import { getNoteSuggestions } from '../utils/noteSuggestions';
 import { ROUTES, AddTxPresetType } from '../navigation/routes';
 import DateRangePickerSheet from '../components/DateRangePickerSheet';
 import { TransactionType, Transaction, Category } from '../types';
@@ -1267,6 +1268,11 @@ function fxAmountText(raw: string, live: string | null): string {
     noteFocusRef.current = true;
     setNoteEditing(true);
   }, []);
+  // 备注联想：编辑备注时，按同类型历史备注带出含当前输入的整句（点芯片复用）
+  const noteSuggestions = useMemo(
+    () => (noteEditing ? getNoteSuggestions(allTransactions, note, { type }) : []),
+    [noteEditing, allTransactions, note, type]
+  );
   const handleNoteBlur = useCallback(() => {
     noteFocusRef.current = false;
     setNoteEditing(false);
@@ -2546,6 +2552,8 @@ function fxAmountText(raw: string, live: string | null): string {
               onNoteFocus={handleNoteFocus}
               onNoteBlur={handleNoteBlur}
               noteOnly={noteOnly}
+              noteSuggestions={noteSuggestions}
+              onPickNoteSuggestion={setNote}
             />
           </View>
         )}
@@ -2951,6 +2959,8 @@ function fxAmountText(raw: string, live: string | null): string {
             onNoteFocus={handleNoteFocus}
             onNoteBlur={handleNoteBlur}
               noteOnly={noteOnly}
+              noteSuggestions={noteSuggestions}
+              onPickNoteSuggestion={setNote}
           />
         </View>
       )}
